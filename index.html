@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Разложение неизбежно</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600;700&family=Inter:wght@300;400;700&display=swap');
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #2d3330 0%, #121413 100%);
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            touch-action: none;
+        }
+
+        #gameCanvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .serif {
+            font-family: 'Cormorant Garamond', serif;
+        }
+    </style>
+</head>
+<body class="text-gray-200 select-none">
+
+    <!-- Виньетка для придания глубины фону -->
+    <div class="absolute inset-0 pointer-events-none shadow-[inset_0_0_150px_rgba(0,0,0,0.9)] z-0"></div>
+
+    <!-- Игровой холст -->
+    <canvas id="gameCanvas" class="relative z-0"></canvas>
+
+    <!-- Игровой интерфейс (HUD) -->
+    <div id="hud" class="absolute top-0 left-0 w-full h-full pointer-events-none flex flex-col justify-between p-4 sm:p-6 opacity-0 transition-opacity duration-1000 z-10">
+        
+        <!-- Верхняя панель: Статус и счетчики -->
+        <div id="hudControls" class="flex justify-between items-start w-full pointer-events-auto">
+            <div class="flex flex-col gap-2">
+                <div class="bg-black/50 backdrop-blur-md rounded-lg p-3 border border-gray-800/60">
+                    <div class="text-[10px] sm:text-xs uppercase tracking-widest text-gray-300 mb-1">Состояние плоти</div>
+                    <div class="w-40 sm:w-56 h-1.5 bg-gray-900 rounded-full overflow-hidden">
+                        <div id="healthBar" class="h-full bg-rose-900 transition-all duration-300 w-full"></div>
+                    </div>
+                </div>
+                <div class="flex gap-4 sm:gap-6 bg-black/50 backdrop-blur-md rounded-lg p-3 border border-gray-800/60">
+                    <div class="flex flex-col items-center">
+                        <span class="text-[9px] sm:text-[10px] text-gray-300 uppercase tracking-widest mb-1 text-center font-medium">Раздавлено<br>красных</span>
+                        <div class="flex items-center gap-2">
+                            <div class="w-3 h-3 rounded-full bg-rose-600"></div>
+                            <span id="redCount" class="text-base sm:text-lg font-bold text-rose-400">0</span>
+                        </div>
+                    </div>
+                    <div class="w-px h-full bg-gray-700/50"></div>
+                    <div class="flex flex-col items-center">
+                        <span class="text-[9px] sm:text-[10px] text-gray-300 uppercase tracking-widest mb-1 text-center font-medium">Раздавлено<br>серых</span>
+                        <div class="flex items-center gap-2">
+                            <div class="w-3 h-3 rounded-full border border-gray-100 bg-gray-400"></div>
+                            <span id="greyCount" class="text-base sm:text-lg font-bold text-gray-200">0</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Управление звуком -->
+            <div class="bg-black/50 backdrop-blur-md rounded-lg p-2 sm:p-3 border border-gray-800/60 flex items-center gap-3">
+                <button id="muteBtn" class="text-gray-400 hover:text-white transition p-1 cursor-pointer">
+                    <svg id="icon-vol" class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5 10v4a2 2 0 002 2h2.586l3.707 3.707A1 1 0 0015 19V5a1 1 0 00-1.707-.707L9.586 8H7a2 2 0 00-2 2z"></path></svg>
+                    <svg id="icon-mute" class="w-5 h-5 sm:w-6 sm:h-6 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" clip-rule="evenodd"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
+                </button>
+                <input type="range" id="volSlider" min="0" max="1" step="0.05" value="0.8" class="w-16 sm:w-24 accent-gray-400 cursor-pointer">
+            </div>
+        </div>
+
+        <!-- Центральный текст (Поэзия) -->
+        <div id="poetryBox" class="absolute bottom-[18%] left-1/2 transform -translate-x-1/2 text-center w-[90%] sm:w-auto px-4 opacity-0 transition-opacity duration-500 pointer-events-none">
+            <div class="inline-block bg-black/70 backdrop-blur-sm px-8 py-5 rounded-xl border border-white/10 shadow-2xl">
+                <p id="poetryText" class="serif text-lg sm:text-xl md:text-2xl text-gray-100 tracking-wide font-medium drop-shadow-md"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Стартовый экран -->
+    <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-[#151817] z-50">
+        <h1 class="serif text-5xl md:text-7xl text-gray-200 mb-2 opacity-90 font-semibold tracking-wider text-center px-4">Разложение неизбежно</h1>
+        <p class="text-gray-400 text-sm md:text-base mb-12 tracking-widest uppercase text-center px-4 font-light">Интерактивное размышление</p>
+        <button id="startBtn" class="px-8 py-3 border border-gray-600 text-gray-300 rounded hover:bg-white hover:text-black transition-all duration-300 tracking-widest uppercase text-sm sm:text-base cursor-pointer font-light">
+            Начать погружение
+        </button>
+    </div>
+
+    <!-- Финальный экран -->
+    <div id="endScreen" class="absolute inset-0 flex flex-col items-center justify-end bg-gradient-to-t from-[#0d100f] via-[#151817]/90 to-transparent z-[60] opacity-0 pointer-events-none transition-opacity duration-2000 p-6 pb-12 sm:pb-20 text-center">
+        <div class="max-w-3xl flex flex-col items-center justify-center">
+            <h2 id="endTitle" class="serif text-3xl md:text-5xl text-gray-100 mb-4 font-semibold drop-shadow-xl"></h2>
+            <p id="endDesc" class="text-base md:text-lg text-gray-300 mb-8 leading-relaxed font-light drop-shadow-md"></p>
+            
+            <button id="restartBtn" class="opacity-0 pointer-events-none transition-opacity duration-1000 px-8 py-3 bg-gray-800 border border-gray-600 text-white rounded hover:bg-gray-700 tracking-widest uppercase text-sm cursor-pointer shadow-lg font-light">
+                Попробовать другой исход
+            </button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        let width = Math.floor(window.innerWidth);
+        let height = Math.floor(window.innerHeight);
+        let gameState = 'START'; 
+        let lastTime = 0;
+        let playingTimer = 0;
+        let lastTapTime = Date.now(); 
+        
+        let squishedRed = 0;
+        let squishedGrey = 0;
+        let wormHealth = 100;
+        
+        // Аудио синтезаторы
+        let noiseSynth, noiseFilter, noiseVolume;
+        let squishSynth, squishFilter;
+        let ambientSynth;
+        let heartbeatSynth;
+        let dripSynth;
+        let lastDripTime = 0;
+        let nextDripDelay = 2000;
+        let isMuted = false;
+        let globalVol = 0.8;
+
+        let worm = null;
+        let ants = [];
+        let bloodParticles = [];
+        let rainParticles = [];
+        let textParticles = [];
+        let ambientSpores = []; 
+        let shockwaves = []; // Визуальные волны от драк муравьев
+
+        // Привязка текстов к проценту здоровья червя
+        const narrativeTimeline = [
+            { triggerHealth: 90, text: "Каждое прикосновение нарушает хрупкий баланс.", done: false },
+            { triggerHealth: 60, text: "Есть ли у тебя выбор?", done: false },
+            { triggerHealth: 30, text: "Что останется в итоге?", done: false }
+        ];
+
+        async function initAudio() {
+            try {
+                await Tone.start();
+                noiseVolume = new Tone.Volume(-20).toDestination();
+                noiseFilter = new Tone.Filter(400, "lowpass").connect(noiseVolume);
+                noiseSynth = new Tone.Noise("pink").connect(noiseFilter);
+                noiseSynth.start();
+
+                squishFilter = new Tone.Filter(2000, "lowpass").toDestination();
+                squishSynth = new Tone.MembraneSynth({
+                    pitchDecay: 0.1,
+                    octaves: 2,
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.001, decay: 0.2, sustain: 0, release: 0.1 }
+                }).connect(squishFilter);
+
+                ambientSynth = new Tone.PolySynth(Tone.Synth, {
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 2, decay: 1, sustain: 1, release: 4 }
+                }).toDestination();
+                ambientSynth.volume.value = -15;
+
+                // Пульс сердцебиения плоти
+                heartbeatSynth = new Tone.MembraneSynth({
+                    oscillator: { type: "triangle" },
+                    envelope: { attack: 0.05, decay: 0.4, sustain: 0, release: 0.5 }
+                }).toDestination();
+                heartbeatSynth.volume.value = -15;
+
+                // Сырые пещерные капли
+                dripSynth = new Tone.Synth({
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.001, decay: 0.08, sustain: 0, release: 0.1 }
+                }).toDestination();
+                dripSynth.volume.value = -28;
+                
+                applyVolume();
+            } catch (e) {
+                console.warn("Аудио-контекст заблокирован:", e);
+            }
+        }
+
+        function playSquish() {
+            if (isMuted || !squishSynth) return;
+            try {
+                squishSynth.triggerAttackRelease("C2", "8n");
+                const burst = new Tone.NoiseSynth({
+                    noise: { type: 'brown' },
+                    envelope: { attack: 0.01, decay: 0.1, sustain: 0 }
+                }).toDestination();
+                burst.volume.value = -10 + (globalVol * 10 - 10);
+                burst.triggerAttackRelease("16n");
+            } catch (e) {
+                console.warn("Ошибка звука:", e);
+            }
+        }
+
+        // Ритмичное биение сердца и случайные капли
+        function handleProceduralAudio(timestamp) {
+            if (isMuted || gameState !== 'PLAYING') return;
+
+            // Капли капают случайным образом
+            if (timestamp - lastDripTime > nextDripDelay) {
+                try {
+                    if (dripSynth) {
+                        const note = ["C5", "E5", "G5", "B5"][Math.floor(Math.random() * 4)];
+                        dripSynth.triggerAttackRelease(note, "16n");
+                    }
+                } catch(e){}
+                lastDripTime = timestamp;
+                nextDripDelay = 1500 + Math.random() * 3000;
+            }
+        }
+
+        function triggerEndingAudio(type) {
+            if (isMuted || !ambientSynth) return;
+            try {
+                ambientSynth.releaseAll();
+                if (type === 'GRASS') {
+                    ambientSynth.triggerAttackRelease(["C4", "E4", "G4", "B4"], "4m");
+                    if (noiseVolume && noiseVolume.volume) {
+                        noiseVolume.volume.rampTo(-30, 2);
+                    }
+                } else if (type === 'GREY') {
+                    ambientSynth.triggerAttackRelease(["A2", "E3", "A3", "C4"], "4m");
+                } else if (type === 'RED') {
+                    ambientSynth.triggerAttackRelease(["D2", "A2", "D3", "F3"], "4m");
+                }
+            } catch (e) {
+                console.warn("Ошибка финала аудио:", e);
+            }
+        }
+
+        const volSlider = document.getElementById('volSlider');
+        const muteBtn = document.getElementById('muteBtn');
+        const iconVol = document.getElementById('icon-vol');
+        const iconMute = document.getElementById('icon-mute');
+
+        function applyVolume() {
+            if (!noiseVolume || !noiseVolume.volume) return;
+            try {
+                Tone.Destination.mute = isMuted;
+                const db = isMuted || globalVol === 0 ? -60 : -30 + (globalVol * 20);
+                noiseVolume.volume.rampTo(db, 0.1);
+            } catch (e) {
+                console.warn("Настройка громкости не удалась:", e);
+            }
+        }
+
+        volSlider.addEventListener('input', (e) => {
+            globalVol = parseFloat(e.target.value);
+            if (globalVol > 0 && isMuted) {
+                isMuted = false;
+                iconMute.classList.add('hidden');
+                iconVol.classList.remove('hidden');
+            }
+            applyVolume();
+            lastTapTime = Date.now();
+        });
+
+        muteBtn.addEventListener('click', () => {
+            isMuted = !isMuted;
+            if (isMuted) {
+                iconVol.classList.add('hidden');
+                iconMute.classList.remove('hidden');
+                volSlider.value = 0;
+            } else {
+                iconMute.classList.add('hidden');
+                iconVol.classList.remove('hidden');
+                volSlider.value = globalVol || 0.8;
+                globalVol = parseFloat(volSlider.value);
+            }
+            applyVolume();
+            lastTapTime = Date.now();
+        });
+
+        class Worm {
+            constructor(x, y) {
+                this.segments = [];
+                this.segmentCount = 25;
+                this.baseRadius = width < 640 ? 12 : 18;
+                
+                const totalLength = this.segmentCount * (this.baseRadius * 0.8);
+                const startX = x - (totalLength / 2);
+
+                for (let i = 0; i < this.segmentCount; i++) {
+                    this.segments.push({
+                        x: startX + i * (this.baseRadius * 0.8),
+                        y: y + Math.sin(i * 0.3) * 20,
+                        oldX: startX + i * (this.baseRadius * 0.8),
+                        oldY: y + Math.sin(i * 0.3) * 20,
+                        radius: this.baseRadius * (1 - Math.abs(i - this.segmentCount/2)/(this.segmentCount*0.8)),
+                        decay: 1.0 
+                    });
+                }
+            }
+
+            update(delta) {
+                for (let i = 0; i < this.segmentCount; i++) {
+                    const seg = this.segments[i];
+                    if (gameState === 'PLAYING') {
+                        seg.decay -= delta * 0.000012; 
+                        if (seg.decay < 0) seg.decay = 0;
+                    }
+
+                    const vx = (seg.x - seg.oldX) * 0.9;
+                    const vy = (seg.y - seg.oldY) * 0.9;
+                    
+                    seg.oldX = seg.x;
+                    seg.oldY = seg.y;
+                    
+                    seg.x += vx;
+                    seg.y += vy;
+
+                    if (seg.decay > 0.1 && Math.random() < 0.02) {
+                        seg.x += (Math.random() - 0.5) * 1.5;
+                        seg.y += (Math.random() - 0.5) * 1.5;
+                    }
+                }
+
+                for (let iter = 0; iter < 3; iter++) {
+                    for (let i = 0; i < this.segmentCount - 1; i++) {
+                        const s1 = this.segments[i];
+                        const s2 = this.segments[i+1];
+                        const dx = s2.x - s1.x;
+                        const dy = s2.y - s1.y;
+                        const dist = Math.hypot(dx, dy);
+                        const targetDist = this.baseRadius * 0.8;
+                        
+                        if (dist > 0) {
+                            const diff = (dist - targetDist) / dist;
+                            const offsetX = dx * diff * 0.5;
+                            const offsetY = dy * diff * 0.5;
+                            s1.x += offsetX;
+                            s1.y += offsetY;
+                            s2.x -= offsetX;
+                            s2.y -= offsetY;
+                        }
+                    }
+                }
+
+                let cx = 0, cy = 0;
+                for (let i = 0; i < this.segmentCount; i++) {
+                    cx += this.segments[i].x;
+                    cy += this.segments[i].y;
+                }
+                cx /= this.segmentCount;
+                cy /= this.segmentCount;
+
+                const dxCenter = (width/2) - cx;
+                const dyCenter = (height/2) - cy;
+
+                for (let i = 0; i < this.segmentCount; i++) {
+                    this.segments[i].x += dxCenter * 0.002;
+                    this.segments[i].y += dyCenter * 0.002;
+                }
+
+                let totalDecay = 0;
+                this.segments.forEach(s => totalDecay += s.decay);
+                wormHealth = (totalDecay / this.segmentCount) * 100;
+            }
+
+            draw() {
+                let alphaMult = Math.min(1, playingTimer / 3000);
+
+                for (let i = 0; i < this.segmentCount; i++) {
+                    const seg = this.segments[i];
+                    if (seg.decay <= 0.001) continue;
+
+                    const peristalsisWave = 1.0 + 0.15 * Math.sin(i * 0.6 - Date.now() * 0.004);
+                    const renderRadius = Math.max(3, seg.radius * seg.decay * peristalsisWave);
+
+                    const r = Math.floor(251 * seg.decay + 90 * (1-seg.decay));
+                    const g = Math.floor(207 * seg.decay + 80 * (1-seg.decay));
+                    const b = Math.floor(232 * seg.decay + 85 * (1-seg.decay));
+                    
+                    const currentOpacity = Math.max(0.2, seg.decay * alphaMult);
+
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, renderRadius, 0, Math.PI * 2);
+                    ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${currentOpacity.toFixed(3)})`;
+                    
+                    ctx.shadowColor = `rgba(${r}, ${g}, ${b}, 0.25)`;
+                    ctx.shadowBlur = 10;
+                    ctx.fill();
+
+                    ctx.strokeStyle = `rgba(0, 0, 0, ${(0.15 * seg.decay).toFixed(2)})`;
+                    ctx.lineWidth = 1.2;
+                    ctx.beginPath();
+                    ctx.arc(seg.x, seg.y, renderRadius, 0, Math.PI * 2);
+                    ctx.stroke();
+
+                    ctx.restore();
+                }
+            }
+
+            bite(x, y, amount) {
+                let closest = null;
+                let minDist = Infinity;
+                
+                for (let i = 0; i < this.segmentCount; i++) {
+                    const seg = this.segments[i];
+                    if (seg.decay <= 0) continue;
+                    const d = Math.hypot(seg.x - x, seg.y - y);
+                    if (d < minDist) {
+                        minDist = d;
+                        closest = seg;
+                    }
+                }
+
+                if (closest && closest.decay > 0) {
+                    closest.decay -= amount;
+                    closest.x += (Math.random() - 0.5) * 5;
+                    closest.y += (Math.random() - 0.5) * 5;
+                }
+            }
+        }
+
+        class Ant {
+            constructor() {
+                // Разделяем спавн по фракциям, создавая естественную линию фронта!
+                // Красные всегда заходят слева и сверху, Серые - справа и снизу.
+                this.type = Math.random() < 0.5 ? 'RED' : 'GREY';
+                
+                if (this.type === 'RED') {
+                    if (Math.random() < 0.5) { this.x = -30; this.y = Math.random() * height; }
+                    else { this.x = Math.random() * width; this.y = -30; }
+                } else {
+                    if (Math.random() < 0.5) { this.x = width + 30; this.y = Math.random() * height; }
+                    else { this.x = Math.random() * width; this.y = height + 30; }
+                }
+
+                this.targetSegmentIndex = Math.floor(Math.random() * (worm ? worm.segments.length : 25));
+                
+                // РОВНО 30% популяции назначаются воинами для территориальных боев
+                this.isFighter = Math.random() < 0.3;
+                
+                this.speed = (0.13 + Math.random() * 0.09) * (width < 640 ? 0.75 : 1); 
+                if (this.type === 'RED') {
+                    this.speed *= 1.15; 
+                }
+                
+                this.angle = 0;
+                this.isAttacking = false;
+                this.attackCooldown = 0;
+                this.isDead = false;
+                this.size = width < 640 ? 6.5 : 9.0;
+                this.walkCycle = Math.random() * 100;
+            }
+
+            update(delta) {
+                if (this.isDead) return;
+
+                this.gaitPhase += delta * this.speed * 0.5;
+                this.biteCooldown -= delta;
+
+                // --- МЕЖВИДОВЫЕ СРАЖЕНИЯ ПРИ БЕЗДЕЙСТВИИ (5 секунд без тапов) ---
+                const isIdle = (Date.now() - lastTapTime) > 5000;
+                
+                // Проверяем, находится ли муравей близко к телу червя (не воюем НА черве)
+                let tooCloseToWorm = false;
+                if (worm && worm.segments) {
+                    for (let seg of worm.segments) {
+                        const currentRadius = seg.radius * Math.max(0.4, wormHealth / 100);
+                        if (Math.hypot(this.x - seg.x, this.y - seg.y) < currentRadius + 35) {
+                            tooCloseToWorm = true;
+                            break;
+                        }
+                    }
+                }
+
+                // Стычки происходят только если здоровье червя выше 30% и муравей не находится на его теле
+                if (isIdle && this.isFighter && !tooCloseToWorm && wormHealth >= 30) {
+                    // Ищем ближайшего живого муравья вражеского вида вне тела червя
+                    let enemy = null;
+                    let minDist = 220; 
+                    for (let other of ants) {
+                        if (!other.isDead && other.type !== this.type) {
+                            
+                            // Проверяем, чтобы противник тоже был строго вне червя
+                            let otherTooClose = false;
+                            if (worm && worm.segments) {
+                                for (let seg of worm.segments) {
+                                    const currentRadius = seg.radius * Math.max(0.4, wormHealth / 100);
+                                    if (Math.hypot(other.x - seg.x, other.y - seg.y) < currentRadius + 35) {
+                                        otherTooClose = true;
+                                        break;
+                                    }
+                                }
+                            }
+
+                            if (!otherTooClose) {
+                                let d = Math.hypot(other.x - this.x, other.y - this.y);
+                                if (d < minDist) {
+                                    minDist = d;
+                                    enemy = other;
+                                }
+                            }
+                        }
+                    }
+
+                    if (enemy) {
+                        this.isAttacking = false;
+                        this.angle = Math.atan2(enemy.y - this.y, enemy.x - this.x);
+                        this.x += Math.cos(this.angle) * this.speed * 1.4 * delta; 
+                        this.y += Math.sin(this.angle) * this.speed * 1.4 * delta;
+                        this.walkCycle += delta * 0.02 * this.speed;
+
+                        // Битва и гибель при столкновении вне червя
+                        if (minDist < 12) {
+                            // Создаем волну столкновения
+                            shockwaves.push({
+                                x: (this.x + enemy.x) / 2,
+                                y: (this.y + enemy.y) / 2,
+                                radius: 2,
+                                maxRadius: 30,
+                                alpha: 1.0,
+                                color: this.type === 'RED' ? '#f43f5e' : '#e2e8f0'
+                            });
+
+                            if (Math.random() < 0.5) {
+                                enemy.squish();
+                            } else {
+                                this.squish();
+                            }
+                        }
+                        return; // Пропускаем движение к червю
+                    }
+                }
+
+                // Обычное движение к червю
+                const targetSeg = (worm && worm.segments) ? worm.segments[this.targetSegmentIndex] : null;
+                if (!targetSeg || targetSeg.decay <= 0) {
+                    let alive = (worm && worm.segments) ? worm.segments.filter(s => s.decay > 0) : [];
+                    if (alive.length > 0) {
+                        this.targetSegmentIndex = worm.segments.indexOf(alive[Math.floor(Math.random() * alive.length)]);
+                    } else {
+                        this.x += Math.cos(this.angle) * this.speed * delta;
+                        this.y += Math.sin(this.angle) * this.speed * delta;
+                        return;
+                    }
+                }
+
+                const dx = targetSeg.x - this.x;
+                const dy = targetSeg.y - this.y;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist > targetSeg.radius * targetSeg.decay + 5) {
+                    this.isAttacking = false;
+                    this.angle = Math.atan2(dy, dx);
+                    this.angle += (Math.sin(Date.now() * 0.01) * 0.15);
+                    this.x += Math.cos(this.angle) * this.speed * delta;
+                    this.y += Math.sin(this.angle) * this.speed * delta;
+                    this.walkCycle += delta * 0.015 * this.speed;
+                } else {
+                    this.isAttacking = true;
+                    this.angle = Math.atan2(dy, dx);
+                    this.attackCooldown += delta;
+                    if (this.attackCooldown > 800) { 
+                        const damage = this.type === 'RED' ? 0.0055 : 0.0035;
+                        worm.bite(this.x, this.y, damage); 
+                        this.attackCooldown = 0;
+                    }
+                }
+            }
+
+            draw() {
+                if (this.isDead) return;
+
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+
+                if (this.type === 'RED') {
+                    ctx.fillStyle = '#f43f5e'; 
+                    ctx.strokeStyle = '#fda4af'; 
+                    ctx.shadowColor = 'rgba(0, 0, 0, 0.4)';
+                    ctx.shadowBlur = 4;
+                } else {
+                    ctx.fillStyle = '#a1a1aa'; 
+                    ctx.strokeStyle = '#ffffff'; 
+                    ctx.shadowColor = 'rgba(0, 0, 0, 0.5)';
+                    ctx.shadowBlur = 5;
+                }
+
+                ctx.lineWidth = 1.3;
+                
+                // 1. БРЮШКО (Gaster)
+                ctx.beginPath();
+                ctx.ellipse(-this.size * 1.3, 0, this.size * 1.1, this.size * 0.7, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 2. ГРУДЬ (Thorax)
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.size * 0.7, this.size * 0.45, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // 3. ГОЛОВА (Head)
+                ctx.beginPath();
+                ctx.ellipse(this.size * 1.0, 0, this.size * 0.75, this.size * 0.65, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                // УСИКИ
+                ctx.beginPath();
+                const antennaAngle = Math.sin(Date.now() * 0.02) * 0.1;
+                
+                ctx.moveTo(this.size * 1.4, -this.size * 0.25);
+                ctx.lineTo(this.size * 1.8, -this.size * 0.75 + antennaAngle);
+                ctx.lineTo(this.size * 2.3, -this.size * 0.95 + antennaAngle * 1.5);
+
+                ctx.moveTo(this.size * 1.4, this.size * 0.25);
+                ctx.lineTo(this.size * 1.8, this.size * 0.75 + antennaAngle);
+                ctx.lineTo(this.size * 2.3, this.size * 0.95 + antennaAngle * 1.5);
+                ctx.stroke();
+
+                // НОЖКИ
+                ctx.beginPath();
+                for (let i = 0; i < 3; i++) {
+                    const legPhaseOffset = i * Math.PI / 1.5;
+                    const leftLegSway = Math.sin(this.walkCycle + legPhaseOffset) * 0.4;
+                    const rightLegSway = Math.sin(this.walkCycle + legPhaseOffset + Math.PI) * 0.4;
+                    
+                    const originX = (i - 1) * this.size * 0.35;
+
+                    ctx.moveTo(originX, 0);
+                    const midXLeft = originX - this.size * 0.3 + leftLegSway * this.size * 0.3;
+                    ctx.lineTo(midXLeft, -this.size * 1.3);
+                    ctx.lineTo(midXLeft - this.size * 0.4 + leftLegSway * this.size * 0.6, -this.size * 2.1);
+
+                    ctx.moveTo(originX, 0);
+                    const midXRight = originX - this.size * 0.3 + rightLegSway * this.size * 0.3;
+                    ctx.lineTo(midXRight, this.size * 1.3);
+                    ctx.lineTo(midXRight - this.size * 0.4 + rightLegSway * this.size * 0.6, this.size * 2.1);
+                }
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            squish() {
+                this.isDead = true;
+                playSquish();
+                
+                if (this.type === 'RED') {
+                    squishedRed++;
+                    document.getElementById('redCount').innerText = squishedRed;
+                } else {
+                    squishedGrey++;
+                    document.getElementById('greyCount').innerText = squishedGrey;
+                }
+
+                const isRed = this.type === 'RED';
+                const count = 12;
+                for (let i = 0; i < count; i++) {
+                    bloodParticles.push({
+                        x: this.x, y: this.y,
+                        vx: (Math.random() - 0.5) * 6,
+                        vy: (Math.random() - 0.5) * 6,
+                        life: 1.0,
+                        color: isRed ? '#f43f5e' : '#e4e4e7'
+                    });
+                }
+            }
+        }
+
+        function initTextParticles() {
+            textParticles = [];
+            ctx.clearRect(0, 0, width, height);
+            
+            // Округляем и масштабируем шрифт под мобильные устройства, обеспечивая чёткость
+            ctx.fillStyle = "rgba(255, 255, 255, 0.95)"; 
+            ctx.font = `700 ${width < 640 ? '36px' : '68px'} "Cormorant Garamond"`; 
+            ctx.textBaseline = "middle";
+            ctx.textAlign = "center";
+            ctx.fillText("Разложение неизбежно", width/2, height/2);
+
+            const imgData = ctx.getImageData(0, 0, width, height).data;
+            const step = width < 640 ? 1.8 : 2.2; // Более плотный шаг на смартфонах для чёткости
+            
+            for (let y = 0; y < height; y += step) {
+                for (let x = 0; x < width; x += step) {
+                    const i = (Math.floor(y) * width + Math.floor(x)) * 4;
+                    if (imgData[i+3] > 100) { 
+                        textParticles.push({
+                            x: x, y: y, vx: 0, vy: 0, alpha: 1.0
+                        });
+                    }
+                }
+            }
+            ctx.clearRect(0, 0, width, height);
+        }
+
+        function initAmbientSpores() {
+            ambientSpores = [];
+            for (let i = 0; i < 40; i++) {
+                ambientSpores.push({
+                    x: Math.random() * width,
+                    y: Math.random() * height,
+                    vx: (Math.random() - 0.5) * 0.2,
+                    vy: (Math.random() - 0.5) * 0.2 - 0.1,
+                    size: Math.random() * 2 + 1,
+                    alpha: Math.random() * 0.3 + 0.1
+                });
+            }
+        }
+
+        canvas.addEventListener('pointerdown', (e) => {
+            lastTapTime = Date.now(); 
+            if (gameState !== 'PLAYING') return;
+            const rect = canvas.getBoundingClientRect();
+            const tx = e.clientX - rect.left;
+            const ty = e.clientY - rect.top;
+
+            let hit = false;
+            // Увеличили область попадания (хитбокс) на мобильных экранах до 90 пикселей для стабильного тапа
+            const hitbox = width < 640 ? 90 : 60; 
+
+            let targetAnt = null;
+            for (let i = ants.length - 1; i >= 0; i--) {
+                const ant = ants[i];
+                if (!ant.isDead && Math.hypot(ant.x - tx, ant.y - ty) < hitbox) {
+                    targetAnt = ant;
+                    break; 
+                }
+            }
+
+            if (targetAnt) {
+                hit = true;
+                const targetType = targetAnt.type; 
+                let queue = [targetAnt];
+                let popped = new Set();
+                popped.add(targetAnt);
+
+                const chainRadius = 65; 
+                let chainLimit = 12; 
+                let poppedCount = 0;
+
+                // Однородная цепная реакция: взрываем только муравьев одной фракции!
+                while (queue.length > 0 && poppedCount < chainLimit) {
+                    let current = queue.shift();
+                    current.squish();
+                    poppedCount++;
+
+                    if (poppedCount > 1) {
+                        for (let k = 0; k < 4; k++) {
+                            bloodParticles.push({
+                                x: current.x, y: current.y,
+                                vx: (Math.random() - 0.5) * 8,
+                                vy: (Math.random() - 0.5) * 8,
+                                life: 0.8,
+                                color: current.type === 'RED' ? '#f43f5e' : '#ffffff'
+                            });
+                        }
+                    }
+
+                    for (let other of ants) {
+                        if (!other.isDead && !popped.has(other) && other.type === targetType) {
+                            let dist = Math.hypot(other.x - current.x, other.y - current.y);
+                            if (dist < chainRadius) {
+                                queue.push(other);
+                                popped.add(other);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!hit) {
+                for (let i=0; i<5; i++) {
+                    bloodParticles.push({
+                        x: tx, y: ty,
+                        vx: (Math.random() - 0.5) * 2,
+                        vy: (Math.random() - 0.5) * 2,
+                        life: 0.5,
+                        color: '#574233'
+                    });
+                }
+            }
+        });
+
+        function resize() {
+            width = Math.floor(window.innerWidth);
+            height = Math.floor(window.innerHeight);
+            canvas.width = width;
+            canvas.height = height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function showPoetry(text) {
+            const box = document.getElementById('poetryBox');
+            const p = document.getElementById('poetryText');
+            p.innerText = text;
+            
+            box.classList.remove('opacity-0');
+            box.classList.add('opacity-100');
+            
+            // Время урезано на 20% (до 4000мс вместо 5000мс)
+            setTimeout(() => {
+                box.classList.remove('opacity-100');
+                box.classList.add('opacity-0');
+            }, 4000);
+        }
+
+        function triggerEnding() {
+            gameState = 'ENDING';
+            
+            const hud = document.getElementById('hud');
+            hud.classList.remove('opacity-100');
+            hud.classList.add('opacity-0');
+            
+            const hudControls = document.getElementById('hudControls');
+            hudControls.classList.remove('pointer-events-auto');
+            hudControls.classList.add('pointer-events-none');
+            
+            const endScreen = document.getElementById('endScreen');
+            const endTitle = document.getElementById('endTitle');
+            const endDesc = document.getElementById('endDesc');
+            
+            let resultType = '';
+
+            if (squishedRed > squishedGrey) {
+                resultType = 'GREY';
+                endTitle.innerText = "Диктат Серого Порядка";
+                endDesc.innerText = "Ты беспощадно уничтожал красных хищников, подарив абсолютную победу серым муравьям. Червь пал, став надёжным основанием для возведения серого, холодного и вечного бастиона порядка.";
+            } else if (squishedGrey > squishedRed) {
+                resultType = 'RED';
+                endTitle.innerText = "Власть Красного Легиона";
+                endDesc.innerText = "Раздавив серых воинов, ты дал свободу агрессивному и жадному красному виду. Они превратили павшего червя в питательный субстрат для своего нового замка ярости.";
+            } else {
+                resultType = 'GRASS';
+                endTitle.innerText = "Зелёное равновесие";
+                endDesc.innerText = "Ты не стал выбирать между двумя видами. Челюсти разжались, ливень смыл остатки устремлений, а из разложившейся плоти поднялся новый росток жизни.";
+            }
+
+            triggerEndingAudio(resultType);
+            
+            endScreen.classList.remove('opacity-0', 'pointer-events-none');
+            endScreen.classList.add('opacity-100', 'pointer-events-auto');
+            
+            let growProgress = 0;
+            
+            const grassField = [];
+            const flowerField = [];
+            const bladeCount = 55;
+            for (let i = 0; i < bladeCount; i++) {
+                grassField.push({
+                    xShift: (i - bladeCount / 2) * 10 + (Math.random() - 0.5) * 5,
+                    maxHeight: 120 + Math.sin(i * 3.4) * 50 + Math.random() * 30,
+                    swayPeriod: 0.0015 + Math.random() * 0.001,
+                    swayLimit: 12 + Math.random() * 10,
+                    widthFactor: 2.5 + Math.random() * 2
+                });
+            }
+            for (let i = 0; i < 7; i++) {
+                flowerField.push({
+                    xShift: (Math.random() - 0.5) * 400,
+                    yHeight: 30 + Math.random() * 50,
+                    petalCount: 5 + Math.floor(Math.random() * 3),
+                    petalColor: Math.random() < 0.5 ? '#f43f5e' : '#fef08a'
+                });
+            }
+
+            function drawEndingAnim() {
+                if (gameState !== 'ENDING') return;
+                
+                growProgress += 0.0025; 
+
+                ctx.fillStyle = `rgba(18, 20, 19, 0.08)`;
+                ctx.fillRect(0, 0, width, height);
+
+                const cx = width / 2;
+                const cy = height / 2 - (height * 0.12); 
+
+                ctx.save();
+                
+                // Рендеринг мягкого светящегося заднего фона (Backdrop Glow) для максимального контраста
+                const glowRad = 180 * growProgress;
+                const glowGrad = ctx.createRadialGradient(cx, cy + 80, 0, cx, cy + 80, glowRad);
+                if (resultType === 'GRASS') {
+                    glowGrad.addColorStop(0, 'rgba(34, 197, 94, 0.28)');
+                    glowGrad.addColorStop(1, 'rgba(34, 197, 94, 0)');
+                } else if (resultType === 'GREY') {
+                    glowGrad.addColorStop(0, 'rgba(255, 255, 255, 0.22)');
+                    glowGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+                } else if (resultType === 'RED') {
+                    glowGrad.addColorStop(0, 'rgba(244, 63, 94, 0.28)');
+                    glowGrad.addColorStop(1, 'rgba(244, 63, 94, 0)');
+                }
+                ctx.fillStyle = glowGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy + 80, glowRad, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Усиление свечения и теней для холмов
+                ctx.shadowBlur = 25;
+
+                if (resultType === 'GRASS') {
+                    ctx.shadowColor = 'rgba(74, 222, 128, 0.65)'; 
+                    const soilY = cy + 100;
+
+                    ctx.fillStyle = `rgba(38, 28, 23, ${growProgress})`;
+                    ctx.beginPath();
+                    ctx.ellipse(cx, soilY, 260 * growProgress, 16 * growProgress, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    const timeSeed = Date.now();
+                    for (let i = 0; i < bladeCount; i++) {
+                        const grass = grassField[i];
+                        const baseX = cx + grass.xShift * growProgress;
+                        const targetHeight = grass.maxHeight * growProgress;
+                        const currentSway = Math.sin(timeSeed * grass.swayPeriod + i) * grass.swayLimit * growProgress;
+
+                        const topX = baseX + currentSway;
+                        const topY = soilY - targetHeight;
+
+                        // Сверхъяркие и плотные цвета травы
+                        ctx.fillStyle = `rgba(34, 197, 94, ${Math.min(1.0, growProgress * 1.8)})`; 
+                        ctx.strokeStyle = `rgba(187, 247, 208, ${Math.min(1.0, growProgress * 1.8)})`; 
+                        ctx.lineWidth = 2.0;
+
+                        ctx.beginPath();
+                        ctx.moveTo(baseX - grass.widthFactor * growProgress, soilY);
+                        ctx.quadraticCurveTo(
+                            baseX + currentSway * 0.5 - grass.widthFactor, soilY - targetHeight * 0.5,
+                            topX, topY
+                        );
+                        ctx.quadraticCurveTo(
+                            baseX + currentSway * 0.5 + grass.widthFactor, soilY - targetHeight * 0.5,
+                            baseX + grass.widthFactor * growProgress, soilY
+                        );
+                        ctx.fill();
+                        ctx.stroke();
+                    }
+
+                    if (growProgress > 0.4) {
+                        const bloomAlpha = Math.min(1, (growProgress - 0.4) / 0.4);
+                        for (let i = 0; i < flowerField.length; i++) {
+                            const fl = flowerField[i];
+                            const fx = cx + fl.xShift * growProgress;
+                            const fy = soilY - fl.yHeight * growProgress;
+
+                            ctx.strokeStyle = `rgba(34, 197, 94, ${bloomAlpha})`;
+                            ctx.lineWidth = 2.5;
+                            ctx.beginPath();
+                            ctx.moveTo(fx, soilY);
+                            ctx.quadraticCurveTo(fx + Math.sin(timeSeed * 0.002 + i) * 10, soilY - fl.yHeight * 0.5, fx, fy);
+                            ctx.stroke();
+
+                            ctx.fillStyle = fl.petalColor;
+                            ctx.globalAlpha = bloomAlpha;
+                            for (let p = 0; p < fl.petalCount; p++) {
+                                const angle = (p / fl.petalCount) * Math.PI * 2 + (timeSeed * 0.001);
+                                const px = fx + Math.cos(angle) * 8 * growProgress;
+                                const py = fy + Math.sin(angle) * 8 * growProgress;
+                                ctx.beginPath();
+                                ctx.arc(px, py, 6.5 * growProgress, 0, Math.PI * 2);
+                                ctx.fill();
+                            }
+                            ctx.fillStyle = '#f97316';
+                            ctx.beginPath();
+                            ctx.arc(fx, fy, 5.5 * growProgress, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.globalAlpha = 1.0;
+                        }
+                    }
+
+                } else if (resultType === 'GREY' || resultType === 'RED') {
+                    let r, g, b;
+                    if (resultType === 'GREY') { 
+                        ctx.shadowColor = 'rgba(255, 255, 255, 0.75)'; 
+                        r = 241; g = 245; b = 249; // Кристально-серебряный
+                    } else { 
+                        ctx.shadowColor = 'rgba(244, 63, 94, 0.75)'; 
+                        r = 244; g = 63; b = 94; // Магматический коралловый
+                    }
+                    
+                    const gradient = ctx.createLinearGradient(cx, cy + 100, cx, cy - 250 * growProgress);
+                    gradient.addColorStop(0, `rgba(15, 18, 17, ${growProgress})`);
+                    gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, ${Math.min(1.0, growProgress * 1.8)})`);
+                    
+                    ctx.fillStyle = gradient;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 220 * growProgress, cy + 80);
+                    ctx.quadraticCurveTo(cx, cy - 220 * growProgress, cx + 220 * growProgress, cy + 80);
+                    ctx.fill();
+
+                    // Текстура холма
+                    ctx.fillStyle = resultType === 'GREY' ? 'rgba(240, 240, 250, 0.85)' : 'rgba(251, 113, 133, 0.85)';
+                    for (let i = 0; i < 60; i++) {
+                        let angle = Math.random() * Math.PI;
+                        let radius = Math.random() * 200 * growProgress;
+                        let sx = cx + Math.cos(angle) * radius;
+                        let sy = (cy + 80) - Math.sin(angle) * radius * 0.8;
+                        if (sy < cy + 80) {
+                            ctx.beginPath();
+                            ctx.arc(sx, sy, Math.random() * 3 + 2.0, 0, Math.PI * 2);
+                            ctx.fill();
+                        }
+                    }
+
+                    // Тёмные норы у подножия
+                    ctx.fillStyle = `rgba(10, 10, 10, ${growProgress})`;
+                    const tunnelOffsets = [-120, -50, 40, 110];
+                    tunnelOffsets.forEach(offsetX => {
+                        ctx.beginPath();
+                        ctx.ellipse(cx + offsetX * growProgress, cy + 70, 10 * growProgress, 6 * growProgress, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    });
+
+                    // Маленькие строители
+                    ctx.fillStyle = resultType === 'GREY' ? '#ffffff' : '#f43f5e';
+                    const activeWorkers = Math.min(25, Math.floor(growProgress * 25));
+                    for (let i = 0; i < activeWorkers; i++) {
+                        let phase = (growProgress * 2.5 + i * 0.15) % 1;
+                        let antX = Math.sin(i * 1.8) * 150 * phase;
+                        let antY = 80 - Math.abs(Math.sin(i + phase * Math.PI)) * 120 * growProgress;
+                        
+                        ctx.beginPath();
+                        ctx.arc(cx + antX, cy + antY, 3.5, 0, Math.PI * 2); 
+                        ctx.fill();
+                    }
+                }
+                ctx.restore();
+
+                if (growProgress < 1) {
+                    requestAnimationFrame(drawEndingAnim);
+                } else {
+                    const btn = document.getElementById('restartBtn');
+                    btn.classList.remove('opacity-0', 'pointer-events-none');
+                    btn.classList.add('opacity-100', 'pointer-events-auto');
+                }
+            }
+            drawEndingAnim();
+        }
+
+        let lastHeartbeatTime = 0;
+        function gameLoop(timestamp) {
+            const delta = timestamp - lastTime || 0;
+            lastTime = timestamp;
+
+            // Обработка капель пещеры
+            handleProceduralAudio(timestamp);
+
+            // Обработка биения сердца (каждые 3.5 секунды во время игры)
+            if (gameState === 'PLAYING' && timestamp - lastHeartbeatTime > 3500) {
+                lastHeartbeatTime = timestamp;
+                try {
+                    if (heartbeatSynth && !isMuted) {
+                        const pulseVol = -15 - (1 - wormHealth / 100) * 15; // Ритм стихает вместе с червем
+                        heartbeatSynth.volume.value = pulseVol;
+                        heartbeatSynth.triggerAttackRelease("C1", "4n");
+                    }
+                } catch(e){}
+            }
+
+            ctx.fillStyle = gameState === 'START' ? 'transparent' : 'rgba(29, 35, 32, 0.45)';
+            if(gameState !== 'START' && gameState !== 'ENDING') ctx.fillRect(0, 0, width, height);
+
+            if (gameState === 'INTRO') {
+                if (Math.random() < 0.25) {
+                    rainParticles.push({
+                        x: Math.random() * width, y: -10,
+                        length: 10 + Math.random() * 20, speed: 15 + Math.random() * 10
+                    });
+                }
+
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.lineWidth = 1;
+                for (let i = rainParticles.length - 1; i >= 0; i--) {
+                    const rp = rainParticles[i];
+                    rp.y += rp.speed;
+                    ctx.beginPath();
+                    ctx.moveTo(rp.x, rp.y);
+                    ctx.lineTo(rp.x, rp.y + rp.length);
+                    ctx.stroke();
+
+                    if (playingTimer > 3000) {
+                        for (let j = 0; j < textParticles.length; j++) {
+                            const tp = textParticles[j];
+                            if (tp.alpha > 0 && Math.abs(tp.x - rp.x) < 8 && Math.abs(tp.y - rp.y) < 150) {
+                                tp.vy += Math.random() * 1.5;
+                                tp.vx += (Math.random() - 0.5) * 1.5;
+                            }
+                        }
+                    }
+
+                    if (rp.y > height) rainParticles.splice(i, 1);
+                }
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 1)';
+                for (let i = 0; i < textParticles.length; i++) {
+                    const tp = textParticles[i];
+                    tp.x += tp.vx;
+                    tp.y += tp.vy;
+                    if (tp.vy > 0) tp.alpha -= 0.003; 
+                    
+                    if (tp.alpha > 0) {
+                        ctx.globalAlpha = tp.alpha;
+                        ctx.fillRect(tp.x, tp.y, 2.2, 2.2); 
+                    }
+                }
+                ctx.globalAlpha = 1.0;
+
+                playingTimer += delta;
+
+            } else if (gameState === 'PLAYING') {
+                playingTimer += delta;
+
+                if (Math.random() < 0.15) {
+                    rainParticles.push({
+                        x: Math.random() * width, y: -10,
+                        length: 8 + Math.random() * 15, speed: 12 + Math.random() * 8
+                    });
+                }
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+                ctx.lineWidth = 1;
+                for (let i = rainParticles.length - 1; i >= 0; i--) {
+                    const rp = rainParticles[i];
+                    rp.y += rp.speed;
+                    ctx.beginPath();
+                    ctx.moveTo(rp.x, rp.y);
+                    ctx.lineTo(rp.x, rp.y + rp.length);
+                    ctx.stroke();
+                    if (rp.y > height) rainParticles.splice(i, 1);
+                }
+
+                // СЮЖЕТНЫЕ ТРИГГЕРЫ ПРИВЯЗАННЫЕ СТРОГО К ЗДОРОВЬЮ ЧЕРВЯ
+                narrativeTimeline.forEach(n => {
+                    if (!n.done && wormHealth <= n.triggerHealth) {
+                        n.done = true;
+                        showPoetry(n.text);
+                    }
+                });
+
+                for (let spore of ambientSpores) {
+                    spore.x += spore.vx;
+                    spore.y += spore.vy;
+                    if(spore.y < -10) spore.y = height + 10;
+                    if(spore.x < -10) spore.x = width + 10;
+                    if(spore.x > width + 10) spore.x = -10;
+                    
+                    ctx.fillStyle = `rgba(200, 180, 150, ${spore.alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(spore.x, spore.y, spore.size, 0, Math.PI*2);
+                    ctx.fill();
+                }
+
+                const baseSpawnChance = 0.015;
+                const healthDecayBonus = (1 - wormHealth / 100) * 0.04;
+                const spawnRate = baseSpawnChance + healthDecayBonus;
+                
+                if (Math.random() < spawnRate && ants.filter(a => !a.isDead).length < 45) {
+                    ants.push(new Ant());
+                }
+
+                if (worm) {
+                    worm.update(delta);
+                    worm.draw();
+                }
+
+                for (let i = ants.length - 1; i >= 0; i--) {
+                    ants[i].update(delta);
+                    ants[i].draw();
+                    if (ants[i].isDead && Math.random() < 0.005) {
+                        ants.splice(i, 1);
+                    }
+                }
+
+                // Отрисовка ударных волн от межвидовых драк
+                ctx.save();
+                for (let i = shockwaves.length - 1; i >= 0; i--) {
+                    const sw = shockwaves[i];
+                    sw.radius += delta * 0.08;
+                    sw.alpha -= delta * 0.002;
+                    
+                    if (sw.alpha <= 0) {
+                        shockwaves.splice(i, 1);
+                    } else {
+                        ctx.strokeStyle = sw.color;
+                        ctx.globalAlpha = sw.alpha;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+
+                for (let i = bloodParticles.length - 1; i >= 0; i--) {
+                    const bp = bloodParticles[i];
+                    bp.x += bp.vx;
+                    bp.y += bp.vy;
+                    bp.life -= delta * 0.001;
+                    if (bp.life <= 0) {
+                        bloodParticles.splice(i, 1);
+                    } else {
+                        ctx.fillStyle = bp.color;
+                        ctx.globalAlpha = bp.life;
+                        ctx.beginPath();
+                        ctx.arc(bp.x, bp.y, 2.5, 0, Math.PI*2);
+                        ctx.fill();
+                        ctx.globalAlpha = 1.0;
+                    }
+                }
+
+                document.getElementById('healthBar').style.width = `${Math.max(0, wormHealth)}%`;
+
+                if (wormHealth <= 0) {
+                    triggerEnding();
+                }
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        document.getElementById('startBtn').addEventListener('click', async () => {
+            await initAudio();
+            document.getElementById('startScreen').classList.add('hidden');
+            
+            initTextParticles();
+            initAmbientSpores();
+            playingTimer = 0;
+            gameState = 'INTRO';
+            lastTapTime = Date.now();
+            
+            setTimeout(() => {
+                gameState = 'PLAYING';
+                
+                const hud = document.getElementById('hud');
+                hud.classList.remove('opacity-0');
+                hud.classList.add('opacity-100');
+                
+                const hudControls = document.getElementById('hudControls');
+                hudControls.classList.remove('pointer-events-none');
+                hudControls.classList.add('pointer-events-auto');
+
+                playingTimer = 0;
+                worm = new Worm(width/2, height/2);
+            }, 9000);
+        });
+
+        document.getElementById('restartBtn').addEventListener('click', () => {
+            const endScreen = document.getElementById('endScreen');
+            const btn = document.getElementById('restartBtn');
+            
+            btn.classList.remove('opacity-100', 'pointer-events-auto');
+            btn.classList.add('opacity-0', 'pointer-events-none');
+            
+            endScreen.classList.remove('opacity-100', 'pointer-events-auto');
+            endScreen.classList.add('opacity-0', 'pointer-events-none');
+            
+            squishedRed = 0;
+            squishedGrey = 0;
+            document.getElementById('redCount').innerText = 0;
+            document.getElementById('greyCount').innerText = 0;
+            
+            // СБРОС ШКАЛЫ: Принудительное мгновенное заполнение без прерываний от transition
+            wormHealth = 100;
+            const healthBar = document.getElementById('healthBar');
+            healthBar.style.transition = 'none'; // Мгновенно отключаем transition
+            healthBar.style.width = '100%';       // Принудительно ставим 100%
+            healthBar.offsetHeight;                // Вызываем reflow для применения браузером
+            healthBar.style.transition = '';      // Возвращаем анимации для геймплея
+            
+            ants = [];
+            bloodParticles = [];
+            shockwaves = [];
+            playingTimer = 0;
+            lastTapTime = Date.now(); 
+            narrativeTimeline.forEach(n => n.done = false);
+            
+            // Восстанавливаем видимость и функционал HUD
+            const hud = document.getElementById('hud');
+            hud.classList.remove('opacity-0');
+            hud.classList.add('opacity-100');
+            
+            const hudControls = document.getElementById('hudControls');
+            hudControls.classList.remove('pointer-events-none');
+            hudControls.classList.add('pointer-events-auto');
+            
+            worm = new Worm(width/2, height/2);
+            
+            if (!isMuted) {
+                applyVolume();
+                try {
+                    if (ambientSynth) ambientSynth.releaseAll();
+                } catch (e) {}
+            }
+            gameState = 'PLAYING';
+        });
+
+        window.onload = function () {
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
